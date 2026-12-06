@@ -3,7 +3,6 @@
 	"description": "kode sumber frontend pblsmekensa",
 	"version": "1.5.7",
 	"author": "pblsmekensa org",
-	"main": "prettier.config.js",
 	"repository": {
 		"type": "git",
 		"url": "git+https://github.com/pblsmekensa/PBLFrontend.git"
