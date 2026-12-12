@@ -3,12 +3,13 @@ import { PUBLIC_API_URL } from '$app/env/public';
 import { proxyPost } from './api';
 
 export type StreamState = 'connecting' | 'waiting' | 'live' | 'error';
-export type Scanner = { deviceId: string; label: string };
+export type Scanner = { deviceId: string; label: string; fp: string };
 
 type Options = {
 	getImage: (deviceId: string) => HTMLImageElement | null | undefined;
 	onScanners: (list: Scanner[]) => void;
 	onState: (deviceId: string | null, s: StreamState) => void;
+	onDevicesChanged?: () => void;
 };
 
 const STALE_MS = 5000;
@@ -23,7 +24,7 @@ async function requestConnect(): Promise<string | null> {
 	}
 }
 
-export async function watchStreams({ getImage, onScanners, onState }: Options) {
+export async function watchStreams({ getImage, onScanners, onState, onDevicesChanged }: Options) {
 	let scanners: Scanner[] = [];
 	const watched = new Set<string>();
 	const urls = new Map<string, string>();
@@ -97,6 +98,7 @@ export async function watchStreams({ getImage, onScanners, onState }: Options) {
 		onScanners(scanners);
 		sync();
 	});
+	socket.on('devices-changed', () => onDevicesChanged?.());
 	socket.on('watch-error', (e: { deviceId?: string; reason?: string }) => {
 		if (e?.deviceId) {
 			watched.delete(e.deviceId);
