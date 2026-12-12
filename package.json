@@ -1,7 +1,7 @@
 {
 	"name": "pblticketscanner-frontend",
 	"description": "kode sumber frontend pblsmekensa",
-	"version": "1.5.7",
+	"version": "1.5.8",
 	"author": "pblsmekensa org",
 	"repository": {
 		"type": "git",
