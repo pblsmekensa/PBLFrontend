@@ -4,10 +4,24 @@
 	import Load from '#lib/components/load.svelte';
 	import { onMount, onDestroy } from 'svelte';
 	import { isLoggedIn, fmtDate } from '#lib/utils/utils.ts';
-	import { proxyGet } from '#lib/utils/api.ts';
+	import { proxyGet, proxyPost } from '#lib/utils/api.ts';
 	import { realtime } from '#lib/utils/realtime.ts';
 	import '../../dash.css';
 	import { watchStreams, type Scanner, type StreamState } from '#lib/utils/stream.ts';
+
+	type Device = {
+		id: string;
+		label: string;
+		appVersion?: string | null;
+		firstSeenAt: string;
+		lastSeenAt: string;
+		blocked: boolean;
+		blockedAt?: string | null;
+		blockedBy?: string | null;
+		blockReason?: string | null;
+	};
+
+	type Confirm = { mode: 'block' | 'unblock'; id: string; name: string };
 
 	type Stats = {
 		total: number;
@@ -71,13 +85,20 @@
 	let states = $state<Record<string, StreamState>>({});
 	let ratios = $state<Record<string, number>>({});
 	let controller: Awaited<ReturnType<typeof watchStreams>> | undefined;
+	let devices = $state<Device[]>([]);
+	let devicesLoading = $state(true);
+	let devicesError = $state('');
+	let deviceReq = 0;
+	let deviceTimer: ReturnType<typeof setTimeout> | undefined;
+	let confirm = $state<Confirm | null>(null);
+	let reason = $state('');
+	let acting = $state(false);
+	let actionError = $state('');
 
 	const stateOf = (id: string): StreamState => states[id] ?? 'waiting';
 	const nameOf = (s: Scanner, i: number) =>
 		s.label && s.label !== 'Scanner' ? s.label : `Scanner ${i + 1}`;
-
 	const liveCount = $derived(scanners.filter((s) => stateOf(s.deviceId) === 'live').length);
-
 	const badge = $derived(
 		camStatus === 'error'
 			? 'Terputus'
@@ -87,7 +108,6 @@
 					? 'Tidak ada scanner'
 					: `${liveCount}/${scanners.length} Scanner`
 	);
-
 	const emptyMessage = $derived(
 		camStatus === 'error'
 			? 'Gagal terhubung'
@@ -95,6 +115,9 @@
 				? 'Menghubungkan…'
 				: 'Belum ada scanner yang online, buka layar scanner di aplikasi.'
 	);
+	const isOnline = (id: string) => scanners.some((s) => s.fp === id);
+	const deviceName = (d: Device) => (d.label && d.label !== 'Scanner' ? d.label : 'Scanner');
+	const shortId = (id: string) => id.slice(0, 8);
 
 	function onImgLoad(id: string) {
 		const img = images[id];
@@ -117,6 +140,7 @@
 			year = String(new Date().getFullYear());
 			void loadStats();
 			void loadLogs();
+			void loadDevices();
 
 			rt = realtime();
 			rt.onStatus((st) => {
@@ -132,7 +156,8 @@
 				onState: (id, s) => {
 					if (id) states[id] = s;
 					else camStatus = s;
-				}
+				},
+				onDevicesChanged: scheduleDevices
 			}).then((c) => {
 				if (stopped) c.stop();
 				else controller = c;
@@ -223,6 +248,60 @@
 		if (p < 1 || p > logPages || p === logPage) return;
 		logPage = p;
 		void loadLogs();
+	}
+
+	async function loadDevices() {
+		const id = ++deviceReq;
+		try {
+			const data = await proxyGet<{ devices: Device[] }>({ path: 'devices', ep: 'list' });
+			if (id !== deviceReq) return;
+			devices = data?.devices ?? [];
+			devicesError = '';
+		} catch (e) {
+			if (id !== deviceReq) return;
+			devicesError = e instanceof Error ? e.message : 'Gagal memuat perangkat';
+		} finally {
+			if (id === deviceReq) devicesLoading = false;
+		}
+	}
+
+	function scheduleDevices() {
+		clearTimeout(deviceTimer);
+		deviceTimer = setTimeout(() => void loadDevices(), 300);
+	}
+
+	function askBlock(fp: string, name: string) {
+		actionError = '';
+		reason = '';
+		confirm = { mode: 'block', id: fp, name };
+	}
+
+	function askUnblock(d: Device) {
+		actionError = '';
+		reason = '';
+		confirm = { mode: 'unblock', id: d.id, name: deviceName(d) };
+	}
+
+	async function runAction() {
+		if (!confirm || acting) return;
+		acting = true;
+		actionError = '';
+		try {
+			if (confirm.mode === 'block') {
+				await proxyPost(
+					{ path: 'devices', ep: 'block' },
+					{ id: confirm.id, reason: reason.trim() }
+				);
+			} else {
+				await proxyPost({ path: 'devices', ep: 'unblock' }, { id: confirm.id });
+			}
+			confirm = null;
+			await loadDevices();
+		} catch (e) {
+			actionError = e instanceof Error ? e.message : 'Aksi gagal';
+		} finally {
+			acting = false;
+		}
 	}
 </script>
 
@@ -318,10 +397,20 @@
 						<article class="stream">
 							<div class="stream-head">
 								<h3>{nameOf(s, i)}</h3>
-								<span class="status" class:live={st === 'live'}>
-									<span class="dot"></span>
-									{st === 'live' ? 'LIVE' : st === 'error' ? 'Gagal' : 'Menunggu'}
-								</span>
+								<div class="stream-actions">
+									<span class="status" class:live={st === 'live'}>
+										<span class="dot"></span>
+										{st === 'live' ? 'LIVE' : st === 'error' ? 'Gagal' : 'Menunggu'}
+									</span>
+									<button
+										type="button"
+										class="btn danger"
+										title="Blokir perangkat ini"
+										onclick={() => askBlock(s.fp, nameOf(s, i))}
+									>
+										<i class="ri-forbid-2-line"></i> Blokir
+									</button>
+								</div>
 							</div>
 
 							<div
@@ -352,6 +441,80 @@
 				</div>
 			</section>
 		</div>
+
+		<section class="logs" aria-label="Perangkat terhubung">
+			<h2>Perangkat terhubung</h2>
+
+			{#if devicesError}
+				<div class="alert" role="alert">
+					<span>{devicesError}</span>
+					<button type="button" onclick={loadDevices}>Coba lagi</button>
+				</div>
+			{/if}
+
+			<div class="table-wrap">
+				<table>
+					<thead>
+						<tr>
+							<th class="no">No</th>
+							<th>Perangkat</th>
+							<th>Versi</th>
+							<th>Terakhir terlihat</th>
+							<th>Status</th>
+							<th class="act">Aksi</th>
+						</tr>
+					</thead>
+					<tbody>
+						{#if devicesLoading && !devices.length}
+							{#each Array(3) as _}
+								<tr><td colspan="6"><span class="sk-row"></span></td></tr>
+							{/each}
+						{:else if !devices.length}
+							<tr><td colspan="6" class="empty">Belum ada perangkat yang pernah terhubung.</td></tr>
+						{:else}
+							{#each devices as d, i (d.id)}
+								<tr>
+									<td class="no">{i + 1}</td>
+									<td>
+										<div class="dev-name">{deviceName(d)}</div>
+										<div class="dev-id mono" title={d.id}>{shortId(d.id)}</div>
+										{#if d.blocked && d.blockReason}
+											<div class="dev-reason">Alasan: {d.blockReason}</div>
+										{/if}
+									</td>
+									<td>{d.appVersion ?? '-'}</td>
+									<td>{isOnline(d.id) ? 'Sekarang' : fmtDate(d.lastSeenAt)}</td>
+									<td>
+										{#if d.blocked}
+											<span class="badge NOT_FOUND">Diblokir</span>
+										{:else if isOnline(d.id)}
+											<span class="badge VALID">Online</span>
+										{:else}
+											<span class="badge ALREADY_SCANNED">Offline</span>
+										{/if}
+									</td>
+									<td class="act">
+										{#if d.blocked}
+											<button type="button" class="btn" onclick={() => askUnblock(d)}>
+												<i class="ri-lock-unlock-line"></i> Buka blokir
+											</button>
+										{:else}
+											<button
+												type="button"
+												class="btn danger"
+												onclick={() => askBlock(d.id, deviceName(d))}
+											>
+												<i class="ri-forbid-2-line"></i> Blokir
+											</button>
+										{/if}
+									</td>
+								</tr>
+							{/each}
+						{/if}
+					</tbody>
+				</table>
+			</div>
+		</section>
 
 		<section class="logs" aria-label="Log scan">
 			<h2>Log terbaru</h2>
@@ -434,6 +597,63 @@
 			</footer>
 		</section>
 	</main>
+
+	{#if confirm}
+		<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+		<div class="overlay" onclick={() => !acting && (confirm = null)}>
+			<div
+				class="modal"
+				role="dialog"
+				aria-modal="true"
+				aria-labelledby="confirm-title"
+				tabindex="-1"
+				onclick={(e) => e.stopPropagation()}
+				onkeydown={(e) => e.key === 'Escape' && !acting && (confirm = null)}
+			>
+				<h3 id="confirm-title">
+					{confirm.mode === 'block' ? 'Blokir perangkat?' : 'Buka blokir perangkat?'}
+				</h3>
+				<p>
+					{#if confirm.mode === 'block'}
+						<strong>{confirm.name}</strong> akan langsung diputus dan tidak bisa memakai scanner. Blokir
+						tetap berlaku walau aplikasi di-install ulang.
+					{:else}
+						<strong>{confirm.name}</strong> akan bisa memakai scanner lagi.
+					{/if}
+				</p>
+
+				{#if confirm.mode === 'block'}
+					<label class="field">
+						<span>Alasan (opsional)</span>
+						<input
+							type="text"
+							maxlength="120"
+							bind:value={reason}
+							placeholder="Contoh: dipakai tanpa izin"
+						/>
+					</label>
+				{/if}
+
+				{#if actionError}
+					<div class="alert" role="alert"><span>{actionError}</span></div>
+				{/if}
+
+				<div class="modal-actions">
+					<button type="button" class="btn" disabled={acting} onclick={() => (confirm = null)}>
+						Batal
+					</button>
+					<button
+						type="button"
+						class="btn {confirm.mode === 'block' ? 'danger solid' : 'primary'}"
+						disabled={acting}
+						onclick={runAction}
+					>
+						{acting ? 'Memproses…' : confirm.mode === 'block' ? 'Blokir' : 'Buka blokir'}
+					</button>
+				</div>
+			</div>
+		</div>
+	{/if}
 
 	<Footer />
 {/if}
@@ -627,6 +847,121 @@
 		max-width: 320px;
 		font-size: 0.85rem;
 		font-weight: 500;
+	}
+
+	.stream-actions {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+	}
+
+	.btn {
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
+		padding: 6px 12px;
+		font: inherit;
+		font-size: 0.78rem;
+		color: var(--color-on-dark);
+		background: var(--color-bg);
+		border: 1px solid var(--color-border);
+		border-radius: 999px;
+		cursor: pointer;
+		white-space: nowrap;
+	}
+
+	.btn:disabled {
+		opacity: 0.6;
+		cursor: not-allowed;
+	}
+
+	.btn.danger {
+		color: var(--color-danger);
+		border-color: color-mix(in srgb, var(--color-danger) 40%, transparent);
+	}
+
+	.btn.danger.solid {
+		color: var(--color-on-dark);
+		background: var(--color-danger);
+		border-color: var(--color-danger);
+	}
+
+	.btn.primary {
+		color: var(--color-on-dark);
+		background: var(--color-primary);
+		border-color: var(--color-primary);
+	}
+
+	.act {
+		text-align: right;
+	}
+
+	.dev-name {
+		font-weight: 600;
+	}
+
+	.dev-id {
+		font-size: 0.75rem;
+		color: var(--color-neutral);
+	}
+
+	.dev-reason {
+		margin-top: 2px;
+		font-size: 0.75rem;
+		color: var(--color-neutral);
+	}
+
+	.overlay {
+		position: fixed;
+		inset: 0;
+		z-index: 50;
+		display: grid;
+		place-items: center;
+		padding: 16px;
+		background: var(--color-overlay);
+	}
+
+	.modal {
+		display: flex;
+		flex-direction: column;
+		gap: 14px;
+		width: min(100%, 420px);
+		padding: 20px;
+		background: var(--color-surface);
+		border: 1px solid var(--color-border);
+		border-radius: 20px;
+	}
+
+	.modal h3 {
+		font-size: 1.05rem;
+	}
+
+	.modal p {
+		font-size: 0.9rem;
+		color: var(--color-neutral);
+	}
+
+	.field {
+		display: flex;
+		flex-direction: column;
+		gap: 6px;
+		font-size: 0.8rem;
+		color: var(--color-neutral);
+	}
+
+	.field input {
+		padding: 10px 12px;
+		font: inherit;
+		color: var(--color-on-dark);
+		background: var(--color-bg);
+		border: 1px solid var(--color-border);
+		border-radius: 12px;
+	}
+
+	.modal-actions {
+		display: flex;
+		justify-content: flex-end;
+		gap: 8px;
 	}
 
 	@media (max-width: 900px) {
