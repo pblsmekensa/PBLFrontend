@@ -5,7 +5,8 @@
 		FRONTEND_REPO,
 		BACKEND_REPO,
 		TICM_REPO,
-		PUBLIC_IOS_URL
+		PUBLIC_IOS_URL,
+		IOS_REPO
 	} from '$app/env/public';
 	import { onMount } from 'svelte';
 	import Navbar from '#lib/components/navbar.svelte';
@@ -44,7 +45,7 @@
 	});
 
 	const renderRepo = (type: string) => {
-		return `${PUBLIC_GITHUB}/${type === 'APP' ? APP_REPO : type === 'FRONTEND' ? FRONTEND_REPO : type === 'BACKEND' ? BACKEND_REPO : TICM_REPO}`;
+		return `${PUBLIC_GITHUB}/${type === 'APP' ? APP_REPO : type === 'FRONTEND' ? FRONTEND_REPO : type === 'BACKEND' ? BACKEND_REPO : type === 'TICM' ? TICM_REPO : IOS_REPO}`;
 	};
 </script>
 
@@ -125,8 +126,10 @@
 				</p>
 				<ol>
 					<li>
-						Aplikasi Scanner: <a href={renderRepo('APP')} target="_blank" rel="noopener noreferrer"
-							>{renderRepo('APP')}</a
+						Aplikasi Scanner (android): <a
+							href={renderRepo('APP')}
+							target="_blank"
+							rel="noopener noreferrer">{renderRepo('APP')}</a
 						>
 					</li>
 					<li>
@@ -146,6 +149,13 @@
 							href={renderRepo('TICM')}
 							target="_blank"
 							rel="noopener noreferrer">{renderRepo('TICM')}</a
+						>
+					</li>
+					<li>
+						WebScanner (iOS): <a
+							href={renderRepo('IOS_REPO')}
+							target="_blank"
+							rel="noopener noreferrer">{renderRepo('IOS_REPO')}</a
 						>
 					</li>
 				</ol>

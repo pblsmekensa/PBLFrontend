@@ -36,5 +36,9 @@ export const variables = defineEnvVars({
 	PUBLIC_IOS_URL: {
 		public: true,
 		static: true
-	}
+	},
+	IOS_REPO: {
+		public: true,
+		static: true
+	},
 });
