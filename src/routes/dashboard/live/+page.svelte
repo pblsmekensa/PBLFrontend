@@ -283,14 +283,14 @@
 		confirm = { mode: 'unblock', id: d.id, name: deviceName(d) };
 	}
 
-	async function approve(id: string) {
+	async function setApproval(id: string, ep: 'approve' | 'revoke') {
 		if (acting) return;
 		acting = true;
 		try {
-			await proxyPost({ path: 'devices', ep: 'approve' }, { id });
+			await proxyPost({ path: 'devices', ep }, { id });
 			await loadDevices();
 		} catch (e) {
-			devicesError = e instanceof Error ? e.message : 'Gagal menyetujui';
+			devicesError = e instanceof Error ? e.message : 'Aksi gagal';
 		} finally {
 			acting = false;
 		}
@@ -517,8 +517,12 @@
 											</button>
 										{:else}
 											{#if !d.approved}
-												<button type="button" class="btn" disabled={acting} onclick={() => approve(d.id)}>
+												<button type="button" class="btn" disabled={acting} onclick={() => setApproval(d.id, 'approve')}>
 													<i class="ri-check-line"></i> Setujui
+												</button>
+											{:else}
+												<button type="button" class="btn" disabled={acting} onclick={() => setApproval(d.id, 'revoke')}>
+													<i class="ri-close-line"></i> Cabut
 												</button>
 											{/if}
 											<button
