@@ -1,5 +1,12 @@
 <script lang="ts">
-	import { PUBLIC_GITHUB, APP_REPO, FRONTEND_REPO, BACKEND_REPO, TICM_REPO } from '$app/env/public';
+	import {
+		PUBLIC_GITHUB,
+		APP_REPO,
+		FRONTEND_REPO,
+		BACKEND_REPO,
+		TICM_REPO,
+		PUBLIC_IOS_URL
+	} from '$app/env/public';
 	import { onMount } from 'svelte';
 	import Navbar from '#lib/components/navbar.svelte';
 	import Footer from '#lib/components/footer.svelte';
@@ -91,7 +98,18 @@
 					<h3>iOS</h3>
 				</div>
 
-				<p>Aplikasi belum tersedia untuk iOS.</p>
+				<ol>
+					<li>Silahkan buka <a target="_blank" href={PUBLIC_IOS_URL}>halaman ini</a></li>
+					<li>Ketuk tombol "Bagikan/Share"</li>
+					<li>Lalu pilih "Tambahkan ke Layar Utama"</li>
+					<li>Atau jika ada opsi "Buka Sebagai Web App", maka tekan "aktifkan"</li>
+					<li>Dan ketuk "tambah"</li>
+				</ol>
+
+				<p>
+					Kami tidak dapat menyediakan <i>native application</i> untuk pengguna iOS karena keterbatasan
+					pada suatu hal.
+				</p>
 			</article>
 
 			<div class="hr"></div>
@@ -142,7 +160,8 @@
 <style>
 	ol,
 	li,
-	p {
+	p,
+	i {
 		font-size: 14px;
 	}
 
@@ -198,7 +217,7 @@
 		font-weight: 600;
 	}
 
-	.card i {
+	.card .card-head i {
 		font-size: 25px;
 		display: inline-flex;
 		line-height: 1.5;

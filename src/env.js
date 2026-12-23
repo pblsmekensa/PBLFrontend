@@ -32,5 +32,9 @@ export const variables = defineEnvVars({
 	ALLOWED_ORIGINS: {
 		public: false,
 		static: true
+	},
+	PUBLIC_IOS_URL: {
+		public: true,
+		static: true
 	}
 });
