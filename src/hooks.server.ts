@@ -1,6 +1,6 @@
 type Resolve = (event: any) => Promise<Response>;
 type HandleInput = { event: any; resolve: Resolve };
-import { ALLOWED_ORIGINS } from '$app/env/private';
+import { ALLOWED_ORIGINS, API_URL } from '$app/env/private';
 
 const allowedOrigin = ALLOWED_ORIGINS.split(',');
 
@@ -12,6 +12,12 @@ const CORS = {
 };
 
 export const handle = async ({ event, resolve }: HandleInput) => {
+	// WebSocket lewat domain sendiri, diteruskan ke backend (sama seperti scanner iOS)
+	if (event.url.pathname.startsWith('/socket.io/')) {
+		const target = new URL(event.url.pathname + event.url.search, API_URL);
+		return fetch(new Request(target, event.request));
+	}
+
 	if (!event.url.pathname.startsWith('/api/')) return resolve(event);
 
 	const origin: string | null = event.request.headers.get('origin');

@@ -1,5 +1,4 @@
 import { io } from 'socket.io-client';
-import { PUBLIC_API_URL } from '$app/env/public';
 import { proxyPost } from './api';
 
 export type StreamState = 'connecting' | 'waiting' | 'live' | 'error';
@@ -38,7 +37,7 @@ export async function watchStreams({ getImage, onScanners, onState, onDevicesCha
 		return { stop: () => {} };
 	}
 
-	const socket = io(`${PUBLIC_API_URL}/stream`, {
+	const socket = io('/stream', {
 		auth: { wsToken },
 		reconnection: true,
 		transports: ['websocket']

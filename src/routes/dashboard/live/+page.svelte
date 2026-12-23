@@ -15,6 +15,7 @@
 		appVersion?: string | null;
 		firstSeenAt: string;
 		lastSeenAt: string;
+		approved: boolean;
 		blocked: boolean;
 		blockedAt?: string | null;
 		blockedBy?: string | null;
@@ -282,6 +283,19 @@
 		confirm = { mode: 'unblock', id: d.id, name: deviceName(d) };
 	}
 
+	async function approve(id: string) {
+		if (acting) return;
+		acting = true;
+		try {
+			await proxyPost({ path: 'devices', ep: 'approve' }, { id });
+			await loadDevices();
+		} catch (e) {
+			devicesError = e instanceof Error ? e.message : 'Gagal menyetujui';
+		} finally {
+			acting = false;
+		}
+	}
+
 	async function runAction() {
 		if (!confirm || acting) return;
 		acting = true;
@@ -478,6 +492,7 @@
 									<td>
 										<div class="dev-name">{deviceName(d)}</div>
 										<div class="dev-id mono" title={d.id}>{shortId(d.id)}</div>
+										<div class="dev-id mono">Kode: {d.id.slice(0, 8).toUpperCase()}</div>
 										{#if d.blocked && d.blockReason}
 											<div class="dev-reason">Alasan: {d.blockReason}</div>
 										{/if}
@@ -487,6 +502,8 @@
 									<td>
 										{#if d.blocked}
 											<span class="badge NOT_FOUND">Diblokir</span>
+										{:else if !d.approved}
+											<span class="badge ALREADY_SCANNED">Menunggu</span>
 										{:else if isOnline(d.id)}
 											<span class="badge VALID">Online</span>
 										{:else}
@@ -499,6 +516,11 @@
 												<i class="ri-lock-unlock-line"></i> Buka blokir
 											</button>
 										{:else}
+											{#if !d.approved}
+												<button type="button" class="btn" disabled={acting} onclick={() => approve(d.id)}>
+													<i class="ri-check-line"></i> Setujui
+												</button>
+											{/if}
 											<button
 												type="button"
 												class="btn danger"

@@ -1,8 +1,18 @@
 import adapter from '@sveltejs/adapter-cloudflare';
 import { sveltekit } from '@sveltejs/kit/vite';
-import { defineConfig } from 'vite';
+import { defineConfig, loadEnv } from 'vite';
 
-export default defineConfig({
+export default defineConfig(({ mode }) => ({
+	// Hanya untuk `npm run dev`; di Pages ditangani src/hooks.server.ts
+	server: {
+		proxy: {
+			'/socket.io': {
+				target: loadEnv(mode, process.cwd(), '').API_URL,
+				changeOrigin: true,
+				ws: true
+			}
+		}
+	},
 	plugins: [
 		sveltekit({
 			compilerOptions: {
@@ -13,4 +23,4 @@ export default defineConfig({
 			adapter: adapter()
 		})
 	]
-});
+}));

@@ -1,5 +1,4 @@
 import { io, type Socket } from 'socket.io-client';
-import { PUBLIC_API_URL } from '$app/env/public';
 import { proxyPost } from './api';
 
 export type RealtimeStatus = 'connecting' | 'connected' | 'disconnected';
@@ -51,7 +50,7 @@ async function start() {
 		return;
 	}
 
-	const s = io(`${PUBLIC_API_URL}/stats`, {
+	const s = io('/stats', {
 		auth: { wsToken },
 		reconnection: true,
 		transports: ['websocket']
