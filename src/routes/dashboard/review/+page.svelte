@@ -2,7 +2,8 @@
 	import Navbar from '#lib/components/navbar.svelte';
 	import Footer from '#lib/components/footer.svelte';
 	import Load from '#lib/components/load.svelte';
-	import { onMount, untrack } from 'svelte';
+	import Popup from '#lib/components/popup.svelte';
+	import { onMount, tick, untrack } from 'svelte';
 	import { page } from '$app/state';
 	import { goto } from '$app/navigation';
 	import { isLoggedIn } from '#lib/utils/utils.ts';
@@ -27,13 +28,13 @@
 	let reloadKey = $state(0);
 
 	let deletingId = $state<string | null>(null);
-	let actionError = $state('');
+	let deleteTarget = $state<Ticket | null>(null);
+	let deleteError = $state('');
 	let isFinal = $state(true);
 
 	let showFinal = $state(false);
 	let finalizing = $state(false);
 	let finalError = $state('');
-	let cancelBtn = $state<HTMLButtonElement | null>(null);
 	let year = $state('');
 
 	let qInput = $state(page.url.searchParams.get('q') ?? '');
@@ -81,10 +82,6 @@
 		}
 	}
 
-	function onKey(e: KeyboardEvent) {
-		if (e.key === 'Escape' && showFinal) closeFinal();
-	}
-
 	function applySearch() {
 		clearTimeout(timer);
 		const v = cleanQ(qInput);
@@ -122,27 +119,30 @@
 		return { items, total, mode };
 	}
 
-	async function removeTicket(t: Ticket) {
-		if (deletingId) return;
-		if (!confirm(`Hapus tiket ${t.nama ?? t.id}?`)) return;
+	function askDelete(t: Ticket) {
+		deleteError = '';
+		deleteTarget = t;
+	}
+
+	async function removeTicket() {
+		const t = deleteTarget;
+		if (!t || deletingId) return;
 
 		deletingId = String(t.id);
-		actionError = '';
+		deleteError = '';
 		try {
 			await proxyPost({ path: 'tickets', ep: 'deleteTicket', id: t.id });
+			deleteTarget = null;
+			await tick();
 			alert('Tiket berhasil dihapus!\nSilahkan hapus juga yang di spreadsheet jika belum.');
 			if (rows.length === 1 && pageNum > 1) go({ page: pageNum - 1 });
 			else reloadKey++;
 		} catch (e) {
-			actionError = e instanceof Error ? e.message : 'Gagal menghapus tiket';
+			deleteError = e instanceof Error ? e.message : 'Gagal menghapus tiket';
 		} finally {
 			deletingId = null;
 		}
 	}
-
-	$effect(() => {
-		if (showFinal) cancelBtn?.focus();
-	});
 
 	$effect(() => {
 		const u = q;
@@ -234,7 +234,6 @@
 	<title>Tinjau Tiket - PBL Dashboard</title>
 	<meta name="description" content="Tinjau Tiket - SMKN 1 Blitar" />
 </svelte:head>
-<svelte:window onkeydown={onKey} />
 
 {#if windowLoading}
 	<Load />
@@ -318,13 +317,6 @@
 			</div>
 		{/if}
 
-		{#if actionError}
-			<div class="alert" role="alert">
-				<span>{actionError}</span>
-				<button type="button" onclick={() => (actionError = '')}>Tutup</button>
-			</div>
-		{/if}
-
 		<div class="table-wrap" class:dim={loading && rows.length > 0}>
 			<table>
 				<thead>
@@ -365,7 +357,7 @@
 										aria-label="Hapus tiket {t.id}"
 										title="Hapus"
 										disabled={deletingId === String(t.id)}
-										onclick={() => removeTicket(t)}
+										onclick={() => askDelete(t)}
 									>
 										<i class="ri-delete-bin-line"></i> Hapus
 									</button>
@@ -419,43 +411,38 @@
 
 	<Footer />
 
-	{#if showFinal}
-		<!-- svelte-ignore a11y_click_events_have_key_events -->
-		<div
-			class="backdrop"
-			role="presentation"
-			onclick={(e) => e.target === e.currentTarget && closeFinal()}
-		>
-			<div class="modal" role="dialog" aria-modal="true" aria-labelledby="final-title">
-				<span class="modal-ico"><i class="ri-alert-line"></i></span>
-				<h2 id="final-title">Finalkan daftar tiket?</h2>
-				<p>Setelah difinalkan:</p>
-				<ul>
-					<li>TIKET TIDAK AKAN BISA DIHAPUS DAN DIUBAH SELAMANYA.</li>
-					<li>Aksi ini <strong>tidak bisa dibatalkan!</strong></li>
-				</ul>
+	<Popup
+		open={showFinal}
+		title="Finalkan daftar tiket?"
+		tone="warning"
+		confirmLabel="Ya, finalkan"
+		loading={finalizing}
+		error={finalError}
+		onconfirm={confirmFinal}
+		oncancel={closeFinal}
+	>
+		<p>Setelah difinalkan:</p>
+		<ul>
+			<li>TIKET TIDAK AKAN BISA DIHAPUS DAN DIUBAH SELAMANYA.</li>
+			<li>Aksi ini <strong>tidak bisa dibatalkan!</strong></li>
+		</ul>
+	</Popup>
 
-				{#if finalError}
-					<div class="alert" role="alert"><span>{finalError}</span></div>
-				{/if}
-
-				<div class="modal-act">
-					<button
-						type="button"
-						class="btn-cancel"
-						bind:this={cancelBtn}
-						onclick={closeFinal}
-						disabled={finalizing}
-					>
-						Batal
-					</button>
-					<button type="button" class="btn-danger" onclick={confirmFinal} disabled={finalizing}>
-						{finalizing ? 'Memproses...' : 'Ya, finalkan'}
-					</button>
-				</div>
-			</div>
-		</div>
-	{/if}
+	<Popup
+		open={deleteTarget !== null}
+		title="Hapus tiket?"
+		icon="ri-delete-bin-line"
+		confirmLabel="Hapus tiket"
+		loading={deletingId !== null}
+		error={deleteError}
+		onconfirm={removeTicket}
+		oncancel={() => (deleteTarget = null)}
+	>
+		<p>
+			Tiket <strong>{deleteTarget?.nama ?? deleteTarget?.id}</strong>
+			{#if deleteTarget?.kelas}(kelas {deleteTarget.kelas}){/if} akan dihapus.
+		</p>
+	</Popup>
 {/if}
 
 <style>
@@ -826,102 +813,5 @@
 		color: var(--color-success);
 		background: color-mix(in srgb, var(--color-success) 12%, transparent);
 		border: 1px solid color-mix(in srgb, var(--color-success) 35%, transparent);
-	}
-
-	.backdrop {
-		position: fixed;
-		inset: 0;
-		z-index: 100;
-		display: grid;
-		place-items: center;
-		padding: 16px;
-		background: color-mix(in srgb, #000 65%, transparent);
-		backdrop-filter: blur(2px);
-	}
-
-	.modal {
-		width: min(100%, 420px);
-		padding: 24px;
-		background: var(--color-surface);
-		border: 1px solid var(--color-border);
-		border-radius: 20px;
-		box-shadow: 0 20px 60px rgb(0 0 0 / 0.5);
-	}
-
-	.modal-ico {
-		display: grid;
-		place-items: center;
-		width: 48px;
-		height: 48px;
-		margin-bottom: 14px;
-		font-size: 1.5rem;
-		color: var(--color-warning);
-		background: color-mix(in srgb, var(--color-warning) 14%, transparent);
-		border-radius: 14px;
-	}
-
-	.modal h2 {
-		font-size: 1.2rem;
-		font-weight: 700;
-	}
-
-	.modal p {
-		margin-top: 8px;
-		font-size: 0.9rem;
-		color: var(--color-neutral);
-	}
-
-	.modal ul {
-		display: flex;
-		flex-direction: column;
-		gap: 6px;
-		margin: 8px 0 16px 18px;
-		font-size: 0.9rem;
-		color: var(--color-neutral);
-		list-style: disc;
-	}
-
-	.modal ul strong {
-		color: var(--color-on-dark);
-	}
-
-	.modal .alert {
-		margin-bottom: 16px;
-	}
-
-	.modal-act {
-		display: flex;
-		justify-content: flex-end;
-		gap: 10px;
-	}
-
-	.modal-act button {
-		height: 42px;
-		padding: 0 18px;
-		font-weight: 600;
-		border-radius: 12px;
-		cursor: pointer;
-	}
-
-	.btn-cancel {
-		color: var(--color-on-dark);
-		background: var(--color-surface);
-		border: 1px solid var(--color-border);
-	}
-
-	.btn-danger {
-		color: var(--color-on-dark);
-		background: var(--color-danger);
-		border: 0;
-	}
-
-	.modal-act button:disabled {
-		opacity: 0.6;
-		cursor: not-allowed;
-	}
-
-	.modal-act button:focus-visible {
-		outline: 2px solid var(--color-link);
-		outline-offset: 2px;
 	}
 </style>

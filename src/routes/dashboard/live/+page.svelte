@@ -2,6 +2,7 @@
 	import Navbar from '#lib/components/navbar.svelte';
 	import Footer from '#lib/components/footer.svelte';
 	import Load from '#lib/components/load.svelte';
+	import Popup from '#lib/components/popup.svelte';
 	import { onMount, onDestroy } from 'svelte';
 	import { isLoggedIn, fmtDate } from '#lib/utils/utils.ts';
 	import { proxyGet, proxyPost } from '#lib/utils/api.ts';
@@ -95,6 +96,9 @@
 	let reason = $state('');
 	let acting = $state(false);
 	let actionError = $state('');
+	let showFlush = $state(false);
+	let flushing = $state(false);
+	let flushError = $state('');
 
 	const stateOf = (id: string): StreamState => states[id] ?? 'waiting';
 	const nameOf = (s: Scanner, i: number) =>
@@ -118,7 +122,6 @@
 	);
 	const isOnline = (id: string) => scanners.some((s) => s.fp === id);
 	const deviceName = (d: Device) => (d.label && d.label !== 'Scanner' ? d.label : 'Scanner');
-	const shortId = (id: string) => id.slice(0, 8);
 
 	function onImgLoad(id: string) {
 		const img = images[id];
@@ -283,6 +286,11 @@
 		confirm = { mode: 'unblock', id: d.id, name: deviceName(d) };
 	}
 
+	function askFlush() {
+		flushError = '';
+		showFlush = true;
+	}
+
 	async function setApproval(id: string, ep: 'approve' | 'revoke') {
 		if (acting) return;
 		acting = true;
@@ -315,6 +323,21 @@
 			actionError = e instanceof Error ? e.message : 'Aksi gagal';
 		} finally {
 			acting = false;
+		}
+	}
+
+	async function flushDevices() {
+		if (flushing) return;
+		flushing = true;
+		flushError = '';
+		try {
+			await proxyPost({ path: 'admin', ep: 'flushDevice' });
+			showFlush = false;
+			await loadDevices();
+		} catch (e) {
+			flushError = e instanceof Error ? e.message : 'Gagal menghapus perangkat';
+		} finally {
+			flushing = false;
 		}
 	}
 </script>
@@ -491,7 +514,7 @@
 									<td class="no">{i + 1}</td>
 									<td>
 										<div class="dev-name">{deviceName(d)}</div>
-										<div class="dev-id mono" title={d.id}>{shortId(d.id)}</div>
+										<div class="dev-id mono" title={d.id.slice(8)}>{d.id.slice(8)}</div>
 										<div class="dev-id mono">Kode: {d.id.slice(0, 8).toUpperCase()}</div>
 										{#if d.blocked && d.blockReason}
 											<div class="dev-reason">Alasan: {d.blockReason}</div>
@@ -551,9 +574,13 @@
 				</table>
 			</div>
 		</section>
-		<div class="btn-below">
-			<button type="button"><i class="ri-delete-bin-line"></i> Hapus Semua Perangkat</button>
-		</div>
+		{#if devices.length > 0}
+			<div class="btn-below">
+				<button type="button" disabled={flushing} onclick={askFlush}>
+					<i class="ri-delete-bin-line"></i> Hapus Semua Perangkat
+				</button>
+			</div>
+		{/if}
 
 		<section class="logs" aria-label="Log scan">
 			<h2>Log terbaru</h2>
@@ -637,62 +664,51 @@
 		</section>
 	</main>
 
-	{#if confirm}
-		<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-		<div class="overlay" onclick={() => !acting && (confirm = null)}>
-			<div
-				class="modal"
-				role="dialog"
-				aria-modal="true"
-				aria-labelledby="confirm-title"
-				tabindex="-1"
-				onclick={(e) => e.stopPropagation()}
-				onkeydown={(e) => e.key === 'Escape' && !acting && (confirm = null)}
-			>
-				<h3 id="confirm-title">
-					{confirm.mode === 'block' ? 'Blokir perangkat?' : 'Buka blokir perangkat?'}
-				</h3>
-				<p>
-					{#if confirm.mode === 'block'}
-						<strong>{confirm.name}</strong> akan langsung diputus dan tidak bisa memakai scanner. Blokir
-						tetap berlaku walau aplikasi di-install ulang.
-					{:else}
-						<strong>{confirm.name}</strong> akan bisa memakai scanner lagi.
-					{/if}
-				</p>
+	<Popup
+		open={confirm !== null}
+		title={confirm?.mode === 'unblock' ? 'Buka blokir perangkat?' : 'Blokir perangkat?'}
+		icon={confirm?.mode === 'unblock' ? 'ri-lock-unlock-line' : 'ri-forbid-2-line'}
+		tone={confirm?.mode === 'unblock' ? 'primary' : 'danger'}
+		confirmLabel={confirm?.mode === 'unblock' ? 'Buka blokir' : 'Blokir'}
+		loading={acting}
+		error={actionError}
+		onconfirm={runAction}
+		oncancel={() => (confirm = null)}
+	>
+		{#if confirm?.mode === 'block'}
+			<p>
+				<strong>{confirm.name}</strong> akan langsung diputus dan tidak bisa memakai scanner. Blokir tetap
+				berlaku walau aplikasi di-install ulang.
+			</p>
+			<label class="field">
+				<span>Alasan (opsional)</span>
+				<input
+					type="text"
+					maxlength="120"
+					bind:value={reason}
+					placeholder="Contoh: dipakai tanpa izin"
+					onkeydown={(e) => e.key === 'Enter' && runAction()}
+				/>
+			</label>
+		{:else}
+			<p><strong>{confirm?.name}</strong> akan bisa memakai scanner lagi.</p>
+		{/if}
+	</Popup>
 
-				{#if confirm.mode === 'block'}
-					<label class="field">
-						<span>Alasan (opsional)</span>
-						<input
-							type="text"
-							maxlength="120"
-							bind:value={reason}
-							placeholder="Contoh: dipakai tanpa izin"
-						/>
-					</label>
-				{/if}
-
-				{#if actionError}
-					<div class="alert" role="alert"><span>{actionError}</span></div>
-				{/if}
-
-				<div class="modal-actions">
-					<button type="button" class="btn" disabled={acting} onclick={() => (confirm = null)}>
-						Batal
-					</button>
-					<button
-						type="button"
-						class="btn {confirm.mode === 'block' ? 'danger solid' : 'primary'}"
-						disabled={acting}
-						onclick={runAction}
-					>
-						{acting ? 'Memproses…' : confirm.mode === 'block' ? 'Blokir' : 'Buka blokir'}
-					</button>
-				</div>
-			</div>
-		</div>
-	{/if}
+	<Popup
+		open={showFlush}
+		title="Hapus semua perangkat?"
+		icon="ri-delete-bin-line"
+		confirmLabel="Hapus semua"
+		loading={flushing}
+		error={flushError}
+		onconfirm={flushDevices}
+		oncancel={() => (showFlush = false)}
+	>
+		<p>
+			<strong>{devices.length} perangkat</strong> akan dihapus dari daftar. Aksi ini tidak bisa dibatalkan.
+		</p>
+	</Popup>
 
 	<Footer />
 {/if}
@@ -950,36 +966,6 @@
 		color: var(--color-neutral);
 	}
 
-	.overlay {
-		position: fixed;
-		inset: 0;
-		z-index: 50;
-		display: grid;
-		place-items: center;
-		padding: 16px;
-		background: var(--color-overlay);
-	}
-
-	.modal {
-		display: flex;
-		flex-direction: column;
-		gap: 14px;
-		width: min(100%, 420px);
-		padding: 20px;
-		background: var(--color-surface);
-		border: 1px solid var(--color-border);
-		border-radius: 20px;
-	}
-
-	.modal h3 {
-		font-size: 1.05rem;
-	}
-
-	.modal p {
-		font-size: 0.9rem;
-		color: var(--color-neutral);
-	}
-
 	.field {
 		display: flex;
 		flex-direction: column;
@@ -995,12 +981,6 @@
 		background: var(--color-bg);
 		border: 1px solid var(--color-border);
 		border-radius: 12px;
-	}
-
-	.modal-actions {
-		display: flex;
-		justify-content: flex-end;
-		gap: 8px;
 	}
 
 	.btn-below {
@@ -1024,8 +1004,13 @@
 		white-space: nowrap;
 	}
 
-	.btn-below button:hover {
+	.btn-below button:hover:not(:disabled) {
 		opacity: 0.8;
+	}
+
+	.btn-below button:disabled {
+		opacity: 0.5;
+		cursor: not-allowed;
 	}
 
 	@media (max-width: 900px) {
