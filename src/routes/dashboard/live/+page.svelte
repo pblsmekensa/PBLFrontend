@@ -99,6 +99,7 @@
 	let showFlush = $state(false);
 	let flushing = $state(false);
 	let flushError = $state('');
+	let rDevice = $state(false);
 
 	const stateOf = (id: string): StreamState => states[id] ?? 'waiting';
 	const nameOf = (s: Scanner, i: number) =>
@@ -331,13 +332,25 @@
 		flushing = true;
 		flushError = '';
 		try {
-			await proxyPost({ path: 'admin', ep: 'flushDevice' });
+			await proxyPost({ path: 'devices', ep: 'flushDevice' });
 			showFlush = false;
 			await loadDevices();
 		} catch (e) {
 			flushError = e instanceof Error ? e.message : 'Gagal menghapus perangkat';
 		} finally {
 			flushing = false;
+		}
+	}
+
+	async function reloadDevice() {
+		if (rDevice) return;
+		rDevice = true;
+		try {
+			await loadDevices();
+		} catch (e) {
+			logError = e instanceof Error ? e.message : 'Gagal memuat ulang';
+		} finally {
+			rDevice = false;
 		}
 	}
 </script>
@@ -574,13 +587,16 @@
 				</table>
 			</div>
 		</section>
-		{#if devices.length > 0}
-			<div class="btn-below">
-				<button type="button" disabled={flushing} onclick={askFlush}>
+		<div class="btn-below">
+			<button type="button" class="ba" disabled={rDevice} onclick={reloadDevice}
+				><i class="ri-refresh-line"></i> Muat Ulang</button
+			>
+			{#if devices.length > 0}
+				<button type="button" class="bt" disabled={flushing} onclick={askFlush}>
 					<i class="ri-delete-bin-line"></i> Hapus Semua Perangkat
 				</button>
-			</div>
-		{/if}
+			{/if}
+		</div>
 
 		<section class="logs" aria-label="Log scan">
 			<h2>Log terbaru</h2>
@@ -987,6 +1003,7 @@
 		width: 100%;
 		display: flex;
 		justify-content: flex-end;
+		gap: 10px;
 	}
 
 	.btn-below button {
@@ -996,12 +1013,21 @@
 		padding: 6px 12px;
 		font: inherit;
 		font-size: 0.78rem;
-		color: var(--color-on-dark);
-		background: var(--color-danger);
-		border: 1px solid var(--color-danger);
 		border-radius: 999px;
 		cursor: pointer;
 		white-space: nowrap;
+	}
+
+	.btn-below .bt {
+		color: var(--color-on-dark);
+		background: var(--color-danger);
+		border: 0;
+	}
+
+	.btn-below .ba {
+		color: var(--color-on-dark);
+		background: transparent;
+		border: 1px solid white;
 	}
 
 	.btn-below button:hover:not(:disabled) {
