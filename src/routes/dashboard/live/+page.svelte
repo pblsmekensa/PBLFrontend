@@ -517,11 +517,21 @@
 											</button>
 										{:else}
 											{#if !d.approved}
-												<button type="button" class="btn" disabled={acting} onclick={() => setApproval(d.id, 'approve')}>
+												<button
+													type="button"
+													class="btn"
+													disabled={acting}
+													onclick={() => setApproval(d.id, 'approve')}
+												>
 													<i class="ri-check-line"></i> Setujui
 												</button>
 											{:else}
-												<button type="button" class="btn" disabled={acting} onclick={() => setApproval(d.id, 'revoke')}>
+												<button
+													type="button"
+													class="btn"
+													disabled={acting}
+													onclick={() => setApproval(d.id, 'revoke')}
+												>
 													<i class="ri-close-line"></i> Cabut
 												</button>
 											{/if}
@@ -541,6 +551,9 @@
 				</table>
 			</div>
 		</section>
+		<div class="btn-below">
+			<button type="button"><i class="ri-delete-bin-line"></i> Hapus Semua Perangkat</button>
+		</div>
 
 		<section class="logs" aria-label="Log scan">
 			<h2>Log terbaru</h2>
@@ -988,6 +1001,31 @@
 		display: flex;
 		justify-content: flex-end;
 		gap: 8px;
+	}
+
+	.btn-below {
+		width: 100%;
+		display: flex;
+		justify-content: flex-end;
+	}
+
+	.btn-below button {
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
+		padding: 6px 12px;
+		font: inherit;
+		font-size: 0.78rem;
+		color: var(--color-on-dark);
+		background: var(--color-danger);
+		border: 1px solid var(--color-danger);
+		border-radius: 999px;
+		cursor: pointer;
+		white-space: nowrap;
+	}
+
+	.btn-below button:hover {
+		opacity: 0.8;
 	}
 
 	@media (max-width: 900px) {
